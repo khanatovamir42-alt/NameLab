@@ -1,0 +1,6 @@
+{
+  "name": "NameLab",
+  "description": "Customise personalised 3D-printed name tags in real-time 3D preview and generate verified NameLab design codes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
