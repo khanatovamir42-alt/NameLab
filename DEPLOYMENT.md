@@ -57,7 +57,7 @@ During local development:
 
 ### Included Routing & Security Headers
 
-- `public/_redirects` routes `/decoder` and `/decoder/` to `/decoder.html` (`200`) before falling back `/*` to `/index.html` (`200`).
+- **Native routing (no `_redirects` file needed):** Cloudflare Pages and Cloudflare Workers with Static Assets automatically serve `dist/decoder.html` at `/decoder` and `dist/index.html` at `/`, with `not_found_handling: "single-page-application"` handling unmatched routes (a wildcard `/* /index.html 200` rule in `_redirects` triggers Cloudflare error `100324: Infinite loop detected` and is intentionally omitted).
 - `public/_headers` sets `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store, no-cache, must-revalidate, private` on `/decoder*`, plus long-lived caching on immutable `/assets/*`.
 
 ### Deploy via Git (Recommended)
