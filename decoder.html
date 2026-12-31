@@ -18,8 +18,64 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Baloo+2:wght@700;800&family=Fredoka:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Nunito:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          if (typeof window.MediaQueryList !== 'undefined') {
+            var proto = window.MediaQueryList.prototype;
+            if (!proto.addEventListener && proto.addListener) {
+              proto.addEventListener = function (type, listener) {
+                if (type === 'change') this.addListener(listener);
+              };
+            }
+            if (!proto.removeEventListener && proto.removeListener) {
+              proto.removeEventListener = function (type, listener) {
+                if (type === 'change') this.removeListener(listener);
+              };
+            }
+          }
+        } catch (e) {}
+
+        function showBootError(msg) {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          var wrap = document.createElement('div');
+          wrap.style.cssText =
+            'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:#F4F4F2;color:#141416;font-family:system-ui,-apple-system,sans-serif;';
+          var card = document.createElement('div');
+          card.style.cssText =
+            'max-width:420px;width:100%;background:#fff;border:1px solid #E2E2DC;border-radius:12px;padding:20px;';
+          var h = document.createElement('h1');
+          h.style.cssText = 'margin:0 0 8px;font-size:17px;font-weight:700;';
+          h.textContent = 'NameLab decoder could not load';
+          var p = document.createElement('p');
+          p.style.cssText = 'margin:0 0 12px;font-size:13px;color:#52525B;word-break:break-word;';
+          p.textContent = msg || 'A script failed to load on this browser. Try reloading the page.';
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = 'Reload Page';
+          b.style.cssText =
+            'padding:9px 14px;border:0;border-radius:8px;background:#141416;color:#fff;font-size:13px;font-weight:600;';
+          b.onclick = function () { window.location.reload(); };
+          card.appendChild(h);
+          card.appendChild(p);
+          card.appendChild(b);
+          wrap.appendChild(card);
+          root.appendChild(wrap);
+        }
+
+        window.addEventListener('error', function (ev) {
+          if (ev && ev.message) showBootError(ev.message);
+        });
+        window.addEventListener('unhandledrejection', function (ev) {
+          var r = ev && ev.reason;
+          var text = r && r.message ? r.message : String(r || 'Unexpected startup error.');
+          showBootError(text);
+        });
+      })();
+    </script>
   </head>
-  <body class="bg-[#F4F4F2] text-[#141416] antialiased selection:bg-[#1F4FD8]/15 selection:text-[#141416]">
+  <body style="background-color:#F4F4F2;color:#141416;" class="bg-[#F4F4F2] text-[#141416] antialiased selection:bg-[#1F4FD8]/15 selection:text-[#141416]">
     <div id="root"></div>
     <script type="module" src="/src/decoder-main.tsx"></script>
   </body>

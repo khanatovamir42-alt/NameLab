@@ -587,7 +587,7 @@ function KeyringCharm({
  * sculpted braided cord knots, conical cord-end caps, and metallic hardware reflections.
  */
 export function NameTagSvg({ design, side = 'front', refCode, className = '', svgRef }: NameTagSvgProps) {
-  const uid = useId().replace(/:/g, '');
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const layout = computeKeychainLayout(design);
   const fontSpec = getBeadFontSpec(design.beadFont);
   const hw = getHardwareSpec(design.hardwareFinish);

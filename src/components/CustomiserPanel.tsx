@@ -124,13 +124,15 @@ function MagneticTab({
     ];
   };
 
+  const wasScrubbingRef = useRef(false);
+
   // Drive live magnetic pull / elastic release when finger scrubs across the tab bar on phones
   useEffect(() => {
     if (scrubPointer && scrubPointer.tabId === id) {
+      wasScrubbingRef.current = true;
       springTo(scrubPointer.clientX, scrubPointer.clientY, true);
-    } else if (scrubPointer !== null && scrubPointer.tabId !== id) {
-      reset();
-    } else if (scrubPointer === null) {
+    } else if (wasScrubbingRef.current) {
+      wasScrubbingRef.current = false;
       reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

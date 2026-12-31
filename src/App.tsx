@@ -53,21 +53,25 @@ function parseRouteFromHash(): AppRoute {
 }
 
 function loadInitialDesign(): { design: TagDesign; notice: string | null } {
-  const urlCode = extractCodeFromUrl();
-  if (urlCode) {
-    const decoded = decodeDesignCode(urlCode);
-    if (decoded.ok) {
+  try {
+    const urlCode = extractCodeFromUrl();
+    if (urlCode) {
+      const decoded = decodeDesignCode(urlCode);
+      if (decoded.ok) {
+        return {
+          design: decoded.design,
+          notice: decoded.migrated
+            ? `Loaded & upgraded legacy design ${getShortRefCode(decoded.code)}.`
+            : `Loaded shared NameLab design ${getShortRefCode(decoded.code)}.`,
+        };
+      }
       return {
-        design: decoded.design,
-        notice: decoded.migrated
-          ? `Loaded & upgraded legacy design ${getShortRefCode(decoded.code)}.`
-          : `Loaded shared NameLab design ${getShortRefCode(decoded.code)}.`,
+        design: DEFAULT_DESIGN,
+        notice: `Shared link code could not be verified: ${decoded.message}`,
       };
     }
-    return {
-      design: DEFAULT_DESIGN,
-      notice: `Shared link code could not be verified: ${decoded.message}`,
-    };
+  } catch {
+    // ignore malformed URL state on older webviews
   }
 
   try {
