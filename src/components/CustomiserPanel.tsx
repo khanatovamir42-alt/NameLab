@@ -57,16 +57,26 @@ function clamp(val: number, max: number) {
   return Math.max(-max, Math.min(max, val));
 }
 
+interface LiveScrubPointer {
+  tabId: PanelTab;
+  clientX: number;
+  clientY: number;
+}
+
 function MagneticTab({
+  id,
   label,
   active,
   hovered,
+  scrubPointer,
   onSelect,
   onHoverStart,
 }: {
+  id: PanelTab;
   label: string;
   active: boolean;
   hovered: boolean;
+  scrubPointer: LiveScrubPointer | null;
   onSelect: () => void;
   onHoverStart: () => void;
 }) {
@@ -78,29 +88,21 @@ function MagneticTab({
   const textX = useMotionValue(0);
   const textY = useMotionValue(0);
 
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
-      for (const a of animsRef.current) a.stop();
-    };
-  }, []);
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (prefersReducedMotion || e.pointerType === 'touch') return;
+  const springTo = (clientX: number, clientY: number, isTouch = false) => {
+    if (prefersReducedMotion) return;
     const el = ref.current;
     if (!el || rafRef.current !== null) return;
 
-    const clientX = e.clientX;
-    const clientY = e.clientY;
     rafRef.current = window.requestAnimationFrame(() => {
       rafRef.current = null;
       const rect = el.getBoundingClientRect();
       const relX = clientX - (rect.left + rect.width / 2);
       const relY = clientY - (rect.top + rect.height / 2);
+      const boost = isTouch ? 1.3 : 1;
 
       animsRef.current = [
-        animate(textX, clamp(relX * 0.24, TAB_MAX_OFFSET), TAB_TRACK_SPRING),
-        animate(textY, clamp(relY * 0.28, TAB_MAX_OFFSET * 0.7), TAB_TRACK_SPRING),
+        animate(textX, clamp(relX * 0.24 * boost, TAB_MAX_OFFSET), TAB_TRACK_SPRING),
+        animate(textY, clamp(relY * 0.28 * boost, TAB_MAX_OFFSET * 0.7), TAB_TRACK_SPRING),
       ];
     });
   };
@@ -122,29 +124,61 @@ function MagneticTab({
     ];
   };
 
+  // Drive live magnetic pull / elastic release when finger scrubs across the tab bar on phones
+  useEffect(() => {
+    if (scrubPointer && scrubPointer.tabId === id) {
+      springTo(scrubPointer.clientX, scrubPointer.clientY, true);
+    } else if (scrubPointer !== null && scrubPointer.tabId !== id) {
+      reset();
+    } else if (scrubPointer === null) {
+      reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrubPointer?.tabId, scrubPointer?.clientX, scrubPointer?.clientY]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      for (const a of animsRef.current) a.stop();
+    };
+  }, []);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (prefersReducedMotion || e.pointerType === 'touch') return;
+    springTo(e.clientX, e.clientY, false);
+  };
+
+  const handlePointerLeave = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === 'touch') return;
+    reset();
+  };
+
   return (
     <motion.button
       ref={ref}
+      data-tab-id={id}
       role="tab"
       type="button"
       aria-selected={active}
       onClick={onSelect}
-      onPointerEnter={onHoverStart}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') onHoverStart();
+      }}
       onPointerMove={handlePointerMove}
-      onPointerLeave={reset}
+      onPointerLeave={handlePointerLeave}
       onBlur={reset}
       whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
-      className={`relative flex-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors select-none ${
+      className={`relative flex-1 px-1.5 sm:px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors select-none ${
         active || hovered ? 'text-[#141416]' : 'text-[#52525B]'
       }`}
     >
-      {/* Smooth sliding hover background */}
+      {/* Smooth sliding hover / hold background */}
       {hovered && !active && (
         <motion.span
           layoutId="customiser-tab-hover"
           aria-hidden="true"
           transition={prefersReducedMotion ? { duration: 0 } : TAB_SLIDE_SPRING}
-          className="absolute inset-0 z-0 rounded-md bg-black/[0.06]"
+          className="absolute inset-0 z-0 rounded-md bg-black/[0.07]"
         />
       )}
 
@@ -154,7 +188,7 @@ function MagneticTab({
           layoutId="customiser-tab-active"
           aria-hidden="true"
           transition={prefersReducedMotion ? { duration: 0 } : TAB_SLIDE_SPRING}
-          className="absolute inset-0 z-[1] rounded-md bg-white shadow-[0_1px_2px_rgba(0,0,0,0.09)]"
+          className="absolute inset-0 z-[1] rounded-md bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
         />
       )}
 
@@ -183,7 +217,54 @@ export function CustomiserPanel({
 }: CustomiserPanelProps) {
   const [tab, setTab] = useState<PanelTab>('text');
   const [hoveredTab, setHoveredTab] = useState<PanelTab | null>(null);
+  const [scrubPointer, setScrubPointer] = useState<LiveScrubPointer | null>(null);
   const [selectedLetterIdx, setSelectedLetterIdx] = useState<number>(0);
+
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const scrubbingRef = useRef(false);
+
+  const resolveTabFromX = (clientX: number): PanelTab | null => {
+    const el = tabListRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const rel = Math.max(0, Math.min(0.9999, (clientX - rect.left) / rect.width));
+    const idx = Math.floor(rel * TABS.length);
+    return TABS[idx]?.id ?? null;
+  };
+
+  const handleTabListPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    scrubbingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore unsupported pointer capture
+    }
+    const hit = resolveTabFromX(e.clientX);
+    if (hit) {
+      setHoveredTab(hit);
+      setTab(hit);
+      setScrubPointer({ tabId: hit, clientX: e.clientX, clientY: e.clientY });
+    }
+  };
+
+  const handleTabListPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch' || !scrubbingRef.current) return;
+    const hit = resolveTabFromX(e.clientX);
+    if (hit) {
+      setHoveredTab(hit);
+      setTab((prev) => (prev === hit ? prev : hit));
+      setScrubPointer({ tabId: hit, clientX: e.clientX, clientY: e.clientY });
+    }
+  };
+
+  const endTabScrub = () => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    setHoveredTab(null);
+    setScrubPointer(null);
+  };
 
   const chars = Array.from(design.name.trim()).slice(0, MAX_NAME_LENGTH);
   const safeLetterIdx = Math.min(selectedLetterIdx, Math.max(0, chars.length - 1));
@@ -245,20 +326,29 @@ export function CustomiserPanel({
         </div>
       </div>
 
-      {/* Tab Selector with sliding white active pill & magnetic hover reaction */}
-      <div className="px-4 pt-3 pb-2 border-b border-[#EAEAE5] overflow-x-auto">
+      {/* Tab Selector with sliding white active pill, desktop hover & phone hold-and-slide scrubbing */}
+      <div className="px-3 sm:px-4 pt-3 pb-2 border-b border-[#EAEAE5]">
         <div
+          ref={tabListRef}
           role="tablist"
           aria-label="Customisation sections"
-          onPointerLeave={() => setHoveredTab(null)}
-          className="relative inline-flex min-w-full items-center p-1 rounded-lg bg-[#F1F1EE] gap-0.5"
+          onPointerDown={handleTabListPointerDown}
+          onPointerMove={handleTabListPointerMove}
+          onPointerUp={endTabScrub}
+          onPointerCancel={endTabScrub}
+          onPointerLeave={() => {
+            if (!scrubbingRef.current) setHoveredTab(null);
+          }}
+          className="relative flex w-full items-center p-1 rounded-lg bg-[#F1F1EE] gap-0.5 touch-pan-y select-none"
         >
           {TABS.map((t) => (
             <MagneticTab
               key={t.id}
+              id={t.id}
               label={t.label}
               active={tab === t.id}
               hovered={hoveredTab === t.id}
+              scrubPointer={scrubPointer}
               onHoverStart={() => setHoveredTab(t.id)}
               onSelect={() => setTab(t.id)}
             />
